@@ -117,7 +117,7 @@ theme_nask <- function(font_style = 'thin', base_font = 16) {
                                     vjust = 1,
                                     size = 12),
     # Text elements ----------------------------
-    plot.title.position = "plot",,
+    plot.title.position = "plot",
     plot.caption.position = "plot",
 
     # facets --------

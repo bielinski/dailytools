@@ -28,7 +28,7 @@
 #'@param fill_labels wektor etykiet dla poszczególnych kolorów wypełnienia
 #'@param legend_n_row liczba wierszy dla elementów legendy "none", "left", "right", "bottom", "top", "inside". Wartość domyślna 'top'
 #'@param legend.position pozycja legendy względem wykresu
-#'#'@param legend_rev TRUE/FALSE czy odwrócić kolejność elementów w legendzie
+#'@param legend_rev TRUE/FALSE czy odwrócić kolejność elementów w legendzie
 #'@param coord_flip TRUE/FALSE czy odwrócić osie wykresu
 #'@param title tytuł na wykresie
 #'@param subtitle podtytuł na wykresie

@@ -3,6 +3,9 @@
 #' Funkcja generuje wykres (swatch plot) prezentujący wszystkie dostępne
 #' w pakiecie palety kolorów, co ułatwia ich wybór do wizualizacji.
 #'
+#' @param show_data Logiczne. Czy wyświetlić ramkę danych z paletami
+#'   w konsoli? Domyślnie \code{TRUE}.
+#'
 #' @return Obiekt ggplot2 prezentujący podgląd palet.
 #'
 #' @import ggplot2
@@ -12,9 +15,10 @@
 #'
 #' @examples
 #' show_nask_palettes()
+#' show_nask_palettes(show_data = FALSE)
 
 
-show_nask_palettes <- function() {
+show_nask_palettes <- function(show_data = TRUE) {
   require(ggplot2)
   # Lista palet do pokazania
   pals <- list(
@@ -49,7 +53,7 @@ show_nask_palettes <- function() {
 
   df <- do.call(rbind, df)
 
-  print(df)
+  if (show_data) print(df)
 
   # Generowanie wykresu
   ggplot(df, aes(x = id, y = paleta, fill = kolor)) +
