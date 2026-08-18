@@ -14,6 +14,7 @@
 #' @param rev_values TRUE/FALSE czy odwrócić kolejność wartości zmiennej na wykresie
 #' @param highlighted_cat wartośc zmiennej do wyróżnienia osobnym kolorem
 #' @param highlight_fill kolor wyróżnienia osobnej wartości (jeśli `highlighted_cat` != NULL)
+#' @param bars_width szerokość słupków na wykresie. Domyślnie 0.8, mniejsze wartości - węższe słupki
 #' @param ... dodatkowe argumenty ggplot2
 #'
 #' @returns a ggplot2 object
@@ -38,7 +39,7 @@ wykres_slupkowy <- function(.data,
                             rev_values = FALSE,
                             highlighted_cat = NULL,
                             highlight_fill = kolory_highlight$pomarancz,
-                            bars_width = 0.8, #TODO: implementacja argumentu określającego szerokośc słupków
+                            bars_width = 0.8,
                             ...) {
   require(dplyr)
   require(tidyr)
