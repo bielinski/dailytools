@@ -8,6 +8,8 @@
 #'@param wzor_nazw_zmiennych (opcjonalnie) wspólny element nazw zmiennych
 #'  (string) pozwalający jednoznacznie zidentyfikować zmienne z bloku pytań
 #'@param zmienne wektor nazw zmiennych
+#'@param weight (opcjonalnie) nazwa zmiennej zawierającej wagi analityczne.
+#'  Domyślnie \code{NULL} - obliczenia bez ważenia.
 #'@param ordered (opcjonalnie) TRUE/FALSE czy zmienne są typu `ordered`
 #'@param rev_values TRUE/FALSE czy odwrócić kolejność wartości zmiennej na
 #'  wykresie
@@ -70,7 +72,7 @@
 wykres_bloku_pytan <- function(.data = data,
                                wzor_nazw_zmiennych = '',
                                zmienne = NULL,
-                               weight = NULL, #TODO implementacja ważenia danych
+                               weight = NULL,
                                ordered = FALSE,
                                rev_values = FALSE,
                                sort_value = NULL,
@@ -117,12 +119,25 @@ wykres_bloku_pytan <- function(.data = data,
     df_sub <- .data %>% select(all_of(zmienne))
   }
 
+  # --- Ważenie ----
+  if(!is.null(weight)) {
+    if(!weight %in% names(.data)) {
+      stop(sprintf("Kolumna '%s' wskazana w argumencie 'weight' nie istnieje w danych.", weight))
+    }
+    waga <- .data[[weight]]
+    df_sub <- df_sub %>% mutate(.waga = waga)
+  } else {
+    df_sub <- df_sub %>% mutate(.waga = 1L)
+  }
+
   # --- Przygotowanie danych ----
+  pivot_cols <- setdiff(names(df_sub), '.waga')
   df_sub <- df_sub %>%
-    pivot_longer(cols = everything()) %>%
+    pivot_longer(cols = all_of(pivot_cols)) %>%
     filter(!is.na(value)) %>%
+    filter(!is.na(.waga)) %>%
     group_by(name) %>%
-    count(value, .drop = FALSE) %>%
+    count(value, .drop = FALSE, wt = .waga) %>%
     mutate(proc = 100*(n/sum(n)),
            proc_cleaned = if_else(proc < values_text_cutoff,
                                   true = '',

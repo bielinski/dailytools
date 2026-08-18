@@ -3,7 +3,8 @@
 #' @param .data ramka danych
 #' @param column nazwa zmiennej
 #' @param cross_var TODO: nazwa zmiennej grupującej dla facet_wrap()
-#' @param weight waga analityczna
+#' @param weight (opcjonalnie) nazwa zmiennej zawierającej wagi analityczne.
+#'   Domyślnie `NULL` - obliczenia bez ważenia.
 #' @param fill_color kolor wypelnienia słupków
 #' @param title tytuł na wykresie
 #' @param subtitle podtytuł na wykresie
@@ -47,30 +48,39 @@ wykres_slupkowy <- function(.data,
   require(stringr)
 
 
+  if(!is.null(weight)) {
+    if(!weight %in% names(.data)) {
+      stop(sprintf("Kolumna '%s' wskazana w argumencie 'weight' nie istnieje w danych.", weight))
+    }
+    df_w <- .data %>% mutate(.waga = .data[[weight]])
+  } else {
+    df_w <- .data %>% mutate(.waga = 1L)
+  }
+
   if(is.null(cross_var)){
-    n_valid <- .data %>%
-      drop_na({{column}}) %>%
-      count({{column}}, ...) %>%
+    n_valid <- df_w %>%
+      drop_na({{column}}, .waga) %>%
+      count({{column}}, ..., wt = .waga) %>%
       #filter(!is.na(values)) %>%
       summarize(n = round(sum(n), digits = 0))
 
-    df_tmp <- .data %>%
-      drop_na({{column}}) %>%
-      count({{column}}) %>%
+    df_tmp <- df_w %>%
+      drop_na({{column}}, .waga) %>%
+      count({{column}}, wt = .waga) %>%
       mutate(prop = 100*(n/sum(n))) %>%
       rename(value = {{column}})
 
   } else { #TODO: do poprawy ten kod
-    n_valid <- .data %>%
-      select({{column}}, cross_var) %>%
+    n_valid <- df_w %>%
+      select({{column}}, cross_var, .waga) %>%
       drop_na() %>%
-      count({{column}}, cross_var) %>%
+      count({{column}}, cross_var, wt = .waga) %>%
       summarize(n = round(sum(n), digits = 0))
 
-    df_tmp <- .data %>%
+    df_tmp <- df_w %>%
       group_by(cross_var) %>%
-      drop_na({{column}}) %>%
-      count({{column}}) %>%
+      drop_na({{column}}, .waga) %>%
+      count({{column}}, wt = .waga) %>%
       mutate(prop = 100*(n/sum(n))) %>%
       rename(value = {{column}})
   }
