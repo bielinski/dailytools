@@ -35,9 +35,6 @@
 #' @export
 
 theme_nask <- function(font_style = 'thin', base_font = 16) {
-  require(extrafont)
-  require(showtext)
-  require(ggtext)
   # require(systemfonts)
   #
   # sys_fonts <- systemfonts::system_fonts()[, c("path", "index", "family", "style", 'weight')]

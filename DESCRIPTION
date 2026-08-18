@@ -16,3 +16,21 @@ LazyData: true
 RoxygenNote: 7.3.3
 Depends: 
     R (>= 3.5)
+Imports:
+    dplyr,
+    farver,
+    forcats,
+    ggplot2,
+    ggrepel,
+    ggtext,
+    paletteer,
+    purrr,
+    rnaturalearth,
+    rnaturalearthdata,
+    scales,
+    sf,
+    showtext,
+    stringr,
+    terra,
+    tidyr,
+    tidyterra
