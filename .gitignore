@@ -4,3 +4,9 @@
 .Ruserdata
 .positai
 *.Rproj
+.DS_Store
+wykres1.svg
+test_wazenie.R
+maps_test.R
+kolory_do_danych_pakietu.R
+maps/

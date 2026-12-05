@@ -1,154 +1,212 @@
-#' Uniwersalne generowanie map wektorowych
+#' Generowanie map statystycznych (Choropleth) dla Polski, Europy i Świata
 #'
-#' Funkcja pozwala na tworzenie estetycznych map Polski (na poziomach: kraj, województwa, powiaty, gminy),
-#' Europy oraz Świata. Obsługuje nakładanie danych zewnętrznych, automatyczny kontrast etykiet
-#' oraz personalizację wyglądu (kolory, grubość linii, proporcje). Obsługuje dane numeryczne i kategoryczne.
+#' Funkcja tworzy estetyczne mapy tematyczne (choropleth) z inteligentnym rozmieszczaniem etykiet.
+#' Automatycznie dobiera kontrast koloru tekstu do tła, obsługuje polskie nazewnictwo jednostek
+#' administracyjnych oraz pozwala na łatwą agregację do poziomu makroregionów.
 #'
-#' @param poziom Charakter; poziom szczegółowości mapy: "polska", "wojewodztwa", "powiaty", "gminy", "europa", "swiat".
-#' @param dane_zewnetrzne Data frame; ramka danych zawierająca wartości do naniesienia na mapę. Domyślnie NULL.
-#' @param kolumna_id Charakter; nazwa kolumny w `dane_zewnetrzne`, która zawiera kody identyfikacyjne (np. ISO3 lub PCODE).
-#' @param kolumna_wartosc Charakter; nazwa kolumny z wartościami (numeryczne lub factor/character).
-#' @param paleta Charakter; nazwa palety viridis ("magma", "inferno", "plasma", "viridis", "cividis", "mako", "rocket", "turbo") lub "custom".
-#' @param kolory_custom Wektor; kolory dla gradientu (2 kolory) lub paleta dla kategorii (wiele kolorów).
-#' @param m_title Charakter; tytuł główny mapy.
-#' @param m_subtitle Charakter; podtytuł mapy.
-#' @param m_caption Charakter; podpis pod mapą (np. źródło danych).
-#' @param pokaz_etykiety Logiczne; czy wyświetlać wartości/nazwy bezpośrednio na mapie.
-#' @param proporcja Numeryczne; stosunek osi Y do X (aspect ratio).
-#' @param linia_grubosc Numeryczne; grubość linii granic poligonów (standardowo 0.2).
-#' @param na_kolor Charakter; kolor dla braków danych (wartości NA).
-#' @param legenda Logiczne; czy wyświetlać legendę.
-#' @param legend.position Character; pozycja legendy ('bottom', 'top', 'left', 'right').
+#' @param data Ramka danych (data.frame) zawierająca kolumny z nazwami regionów oraz wartościami.
+#' @param zasieg Charakter określający obszar: "polska_woj" (województwa), "polska_makro" (makroregiony),
+#'        "europa" lub "swiat".
+#' @param zmienna_wartosc Nazwa kolumny w `data` zawierającej wartości liczbowe do zmapowania.
+#' @param sufiks Opcjonalny ciąg znaków doklejany do wartości liczbowej na etykiecie (np. "%", " zł").
+#'        Domyślnie NULL (brak sufiksu).
+#' @param tytul Tytuł główny wykresu (opcjonalnie).
+#' @param podtytul Podtytuł wykresu (opcjonalnie).
+#' @param podpis Tekst podpisu (źródło) wyświetlany w prawym dolnym rogu.
+#' @param paleta Wektor kolorów (np. `c("white", "blue")`) definiujący gradient kolorystyczny mapy.
+#' @param pokaz_legenda Logiczne, czy wyświetlać legendę kolorów. Domyślnie FALSE.
+#' @param tytul_legendy Nazwa wyświetlana nad legendą.
+#' @param pozycja_legendy Pozycja legendy na wykresie: "right", "left", "top", "bottom".
+#' @param kolor_na Kolor wypełnienia dla obszarów, dla których nie podano danych (NA). Domyślnie "gray80".
+#' @param kolor_obrysu Kolor linii granic między obszarami. Domyślnie "white".
+#' @param grubosc_linii Szerokość linii granic między obszarami. Domyślnie 0.1.
+#' @param pokaz_na_etykiety Logiczne, czy wyświetlać etykiety tekstowe dla obszarów bez danych. Domyślnie FALSE.
+#' @param sila_odpychania Parametr `force` dla ggrepel - siła rozsuwania nachodzących na siebie etykiet.
+#' @param odstep_etykiet Parametr `box.padding` dla ggrepel - margines wokół etykiet.
+#' @param segmenty Logiczne, czy rysować linie pomocnicze łączące przesunięte etykiety z ich regionami.
+#' @param prog_jasnosci Wartość (0-100) progu jasności tła (HCL), powyżej którego kolor tekstu
+#'        zmienia się z białego na czarny.
+#' @param obwoluta_blask Grubość konturu (halo) wokół tekstu etykiety. Jeśli NULL (domyślnie),
+#'        etykiety są wyświetlane bez obwoluty.
+#'
+#' @details
+#' W przypadku map Polski (`polska_woj`), funkcja automatycznie:
+#' \itemize{
+#'   \item Mapuje polskie nazwy województw (również bez przedrostka "województwo").
+#'   \item Wyświetla etykiety województw małymi literami.
+#'   \item Dla makroregionów wstawia znak nowej linii po słowie "makroregion".
+#' }
+#' W przypadku map Europy i Świata, etykiety są centrowane na największym obszarze lądowym
+#' (pomijając terytoria zamorskie i wyspy), co poprawia czytelność (np. dla Francji czy Norwegii).
+#'
+#' @return Obiekt klasy ggplot.
+#'
+#' @import ggplot2
+#' @import dplyr
+#' @import sf
+#' @import ggrepel
+#' @import rnaturalearth
+#' @import farver
+#' @import scales
 #'
 #' @export
-generuj_mape_old <- function(poziom = "wojewodztwa",
-						 dane_zewnetrzne = NULL,
-						 kolumna_id = NULL,
-						 kolumna_wartosc = NULL,
-						 paleta = "viridis",
-						 kolory_custom = c("white", "red"),
-						 m_title = NULL,
-						 m_subtitle = NULL,
-						 m_caption = NULL,
-						 pokaz_etykiety = FALSE,
-						 proporcja = NULL,
-						 linia_grubosc = 0.2,
-						 na_kolor = 'gray85',
-						 legenda = TRUE,
-						 legend.position = 'bottom') {
 
-	require(terra)
-	require(tidyterra)
-	require(ggplot2)
-	require(dplyr)
-	require(farver)
+generuj_mape <- function(data,
+						 zasieg = "polska_woj",
+						 zmienna_wartosc = "wartosc",
+						 sufiks = NULL,              # NOWY ARGUMENT
+						 tytul = NULL,
+						 podtytul = NULL,
+						 podpis = NULL,
+						 paleta = c("#e1f5fe", "#01579b"),
+						 pokaz_legenda = FALSE,
+						 tytul_legendy = "Skala",
+						 pozycja_legendy = "right",
+						 kolor_na = "gray80",
+						 kolor_obrysu = "white",
+						 grubosc_linii = 0.1,
+						 pokaz_na_etykiety = FALSE,
+						 sila_odpychania = 0,
+						 odstep_etykiet = 0.3,
+						 segmenty = FALSE,
+						 prog_jasnosci = 50,
+						 obwoluta_blask = NULL) {
 
-	# 1. Walidacja danych wejściowych
-	if (is.function(dane_zewnetrzne)) {
-		stop("BŁĄD: Argument 'dane_zewnetrzne' otrzymał funkcję zamiast danych. Prawdopodobnie używasz nazwy 'df', która w R jest funkcją systemową. Zmień nazwę swojej ramki danych (np. na 'moje_dane').")
-	}
+	suppressPackageStartupMessages({
+		library(rnaturalearth)
+		library(rnaturalearthdata)
+		library(sf)
+		library(ggplot2)
+		library(dplyr)
+		library(farver)
+		library(ggrepel)
+		library(scales)
+	})
 
-	# Definicja tekstów (bezpieczne wyciąganie wartości)
-	tit <- if(!is.null(m_title)) paste(m_title) else NULL
-	sub <- if(!is.null(m_subtitle)) paste(m_subtitle) else NULL
-	cap <- if(!is.null(m_caption)) paste(m_caption) else NULL
-
-	# 2. Wczytanie i projekcja
-	sciezka <- switch(poziom,
-					  "polska"      = 'maps/humdata/pol_admin0.shp',
-					  "wojewodztwa" = 'maps/humdata/pol_admin1.shp',
-					  "powiaty"     = 'maps/humdata/pol_admin2.shp',
-					  "gminy"       = 'maps/humdata/pol_admin3.shp',
-					  "europa"      = 'maps/CNTR_RG_20M_2024_4326/CNTR_RG_20M_2024_4326.shp',
-					  "swiat"       = 'maps/CNTR_RG_20M_2024_4326/CNTR_RG_20M_2024_4326.shp'
-	)
-
-	mapa <- vect(sciezka)
-
-	if (poziom == "europa") {
-		kody_europy <- c("ALB", "AND", "AUT", "BEL", "BGR", "BIH", "BLR", "CHE", "CYP", "CZE",
-						 "DEU", "DNK", "ESP", "EST", "FIN", "FRA", "GBR", "GIB", "GRC", "HRV",
-						 "HUN", "IRL", "ISL", "ITA", "KOS", "LIE", "LTU", "LUX", "LVA", "MCO",
-						 "MDA", "MKD", "MLT", "MNE", "NLD", "NOR", "POL", "PRT", "ROU", "RUS",
-						 "SMR", "SRB", "SVK", "SVN", "SWE", "TUR", "UKR", "VAT")
-		if("ISO3_CODE" %in% names(mapa)) {
-			mapa <- mapa[mapa$ISO3_CODE %in% kody_europy, ]
-		}
-		mapa <- project(mapa, "EPSG:4326")
-	} else if (poziom == "swiat") {
-		mapa <- project(mapa, "EPSG:4326")
+	# 1. Pobieranie bazy mapy
+	mapa_base <- if(zasieg == "swiat") {
+		ne_countries(scale = "medium", returnclass = "sf")
+	} else if(zasieg == "europa") {
+		ne_countries(scale = "medium", returnclass = "sf") %>%
+			suppressWarnings(st_crop(xmin = -15, ymin = 33, xmax = 45, ymax = 71))
 	} else {
-		mapa <- project(mapa, "EPSG:2180")
+		ne_states(country = "poland", returnclass = "sf")
 	}
 
-	# 3. Łączenie danych
-	klucz_mapy <- if(poziom %in% c("europa", "swiat")) "ISO3_CODE" else switch(poziom, "wojewodztwa"="adm1_pcode", "powiaty"="adm2_pcode", "gminy"="adm3_pcode", "polska"="adm0_pcode")
-
-	if (!is.null(dane_zewnetrzne) && !is.null(kolumna_id)) {
-		dane_do_joinu <- as.data.frame(dane_zewnetrzne) %>%
-			dplyr::rename(!!klucz_mapy := all_of(kolumna_id))
-		mapa <- mapa %>% left_join(dane_do_joinu, by = klucz_mapy)
+	if(zasieg %in% c("polska_woj", "polska_makro")) {
+		mapa_base$name_join <- tolower(mapa_base$name_pl)
+	} else {
+		mapa_base$name_join <- mapa_base$name
 	}
 
-	# 4. Budowa wykresu
-	if (!is.null(kolumna_wartosc)) {
-
-		# Wyciągamy wartości jako czysty wektor
-		wartosci_wektor <- values(mapa)[[kolumna_wartosc]]
-		czy_liczba <- is.numeric(wartosci_wektor)
-
-		# Wymuszamy factor dla danych kategorycznych na poziomie obiektu SpatVector
-		if(!czy_liczba) {
-			values(mapa)[[kolumna_wartosc]] <- as.factor(wartosci_wektor)
+	# 2. Standaryzacja danych użytkownika
+	if(zasieg %in% c("polska_woj", "polska_makro")) {
+		data$region <- tolower(data$region)
+		if(zasieg == "polska_woj") {
+			data$region <- ifelse(!grepl("województwo", data$region),
+								  paste("województwo", data$region), data$region)
 		}
+	}
 
-		# Mapujemy fill globalnie w ggplot()
-		p <- ggplot(mapa, aes(fill = .data[[kolumna_wartosc]])) +
-			geom_spatvector(color = "white", linewidth = linia_grubosc)
+	# 3. Agregacja makroregionów
+	if (zasieg == "polska_makro") {
+		slownik <- data.frame(
+			name_join = tolower(c("województwo łódzkie", "województwo świętokrzyskie", "województwo małopolskie",
+								  "województwo śląskie", "województwo lubelskie", "województwo podkarpackie",
+								  "województwo podlaskie", "województwo lubuskie", "województwo zachodniopomorskie",
+								  "województwo wielkopolskie", "województwo dolnośląskie", "województwo opolskie",
+								  "województwo kujawsko-pomorskie", "województwo pomorskie", "województwo warmińsko-mazurskie",
+								  "województwo mazowieckie")),
+			region_final = tolower(c(rep("Makroregion Centralny", 2), rep("Makroregion Południowy", 2),
+									 rep("Makroregion Wschodni", 3), rep("Makroregion Północno-Zachodni", 3),
+									 rep("Makroregion Południowo-Zachodni", 2), rep("Makroregion Północny", 3),
+									 "Makroregion Województwo Mazowieckie")))
 
-		if (pokaz_etykiety) {
-			p <- p + suppressWarnings(
-				geom_spatvector_text(
-					aes(label = as.character(.data[[kolumna_wartosc]]),
-						colour = after_scale(ifelse(farver::get_channel(fill, "l", space = "hcl") < 50, "white", "black"))),
-					size = 3, check_overlap = TRUE, fontface = "bold"
-				)
-			)
-		}
+		mapa_base <- mapa_base %>%
+			left_join(slownik, by = "name_join") %>%
+			filter(!is.na(region_final)) %>%
+			group_by(region_final) %>%
+			summarise(geometry = st_union(geometry), .groups = "drop") %>%
+			rename(name_join = region_final)
+	}
 
-		# Skale kolorystyczne
-		if (czy_liczba) {
-			if (paleta == "custom") {
-				p <- p + scale_fill_gradient(low = kolory_custom[1], high = kolory_custom[2], na.value = na_kolor, name = "Wartość")
+	# 4. Łączenie z danymi i obliczenia kolorów
+	mapa_data <- mapa_base %>% left_join(data, by = c("name_join" = "region"))
+	wartosci_skali <- mapa_data[[zmienna_wartosc]]
+	map_range <- if(all(is.na(wartosci_skali))) c(0, 1) else range(wartosci_skali, na.rm = TRUE)
+	col_func <- scales::col_numeric(palette = paleta, domain = map_range, na.color = kolor_na)
+
+	# 5. Centroidy i etykiety
+	mapa_glowne_czesci <- mapa_data %>%
+		st_make_valid() %>%
+		st_cast("POLYGON") %>%
+		mutate(area = st_area(geometry)) %>%
+		group_by(name_join) %>%
+		filter(area == max(area)) %>%
+		ungroup()
+
+	centroidy <- suppressWarnings(st_centroid(mapa_glowne_czesci))
+	centroidy <- cbind(centroidy, st_coordinates(centroidy))
+
+	centroidy <- centroidy %>%
+		mutate(
+			fill_actual = col_func(.data[[zmienna_wartosc]]),
+			lum = farver::get_channel(fill_actual, "l", space = "hcl"),
+			text_color = ifelse(lum < prog_jasnosci, "white", "black"),
+			glow_color = ifelse(text_color == "white", "black", "white"),
+
+			# LOGIKA TEKSTU NAZWY
+			label_text = if(zasieg == "polska_woj") {
+				tolower(gsub("(?i)województwo\\s*", "", name_join))
 			} else {
-				p <- p + scale_fill_viridis_c(option = paleta, na.value = na_kolor, name = "Wartość")
-			}
-		} else {
-			if (paleta == "custom") {
-				p <- p + scale_fill_manual(values = kolory_custom, na.value = na_kolor, name = "Kategoria")
+				gsub("(?i)makroregion\\s*", "makroregion\n", name_join)
+			},
+
+			# LOGIKA WARTOŚCI + SUFIKS
+			val_label = if(is.null(sufiks)) {
+				as.character(.data[[zmienna_wartosc]])
 			} else {
-				p <- p + scale_fill_viridis_d(option = paleta, na.value = na_kolor, name = "Kategoria")
-			}
-		}
+				paste0(.data[[zmienna_wartosc]], sufiks)
+			},
 
+			label_display = ifelse(is.na(.data[[zmienna_wartosc]]), NA,
+								   paste0(label_text, "\n", val_label))
+		)
+
+	if (!pokaz_na_etykiety) centroidy <- centroidy %>% filter(!is.na(label_display))
+
+	# 6. Budowa wykresu
+	p <- ggplot(mapa_data) +
+		geom_sf(aes(fill = .data[[zmienna_wartosc]]), color = kolor_obrysu, size = grubosc_linii) +
+		geom_text_repel(
+			data = centroidy,
+			aes(x = X, y = Y, label = label_display),
+			color = centroidy$text_color,
+			bg.color = if(!is.null(obwoluta_blask)) centroidy$glow_color else NA,
+			bg.r = if(!is.null(obwoluta_blask)) obwoluta_blask else 0,
+			size = 3.2, lineheight = 0.8,
+			box.padding = odstep_etykiet, force = sila_odpychania,
+			min.segment.length = if(segmenty) 0 else Inf,
+			max.overlaps = 100, inherit.aes = FALSE
+		) +
+		theme_minimal() +
+		labs(title = tytul, subtitle = podtytul, caption = podpis, fill = tytul_legendy) +
+		theme(legend.position = ifelse(pokaz_legenda,
+									   pozycja_legendy, "none"),
+			  panel.grid.major = element_blank(),
+			  panel.grid.minor = element_blank(),
+			  axis.title.x = element_blank(),
+			  axis.title.y = element_blank(),
+			  axis.ticks = element_blank(),
+			  axis.text = element_blank()
+			  )
+
+	if (zasieg == "europa") p <- p + coord_sf(xlim = c(-15, 42), ylim = c(34, 71), expand = FALSE)
+
+	if (length(paleta) == 2) {
+		p <- p + scale_fill_gradient(low = paleta[1], high = paleta[2], na.value = kolor_na)
 	} else {
-		p <- ggplot(mapa) +
-			geom_spatvector(fill = "lightblue", color = "white", linewidth = linia_grubosc)
-	}
-
-	# 5. Kadrowanie i proporcje
-	if (poziom == "europa") {
-		p <- p + coord_sf(xlim = c(-25, 43), ylim = c(34, 72), expand = FALSE)
-	}
-
-	p <- p + theme_void() +
-		theme(aspect.ratio = proporcja) +
-		labs(title = tit, subtitle = sub, caption = cap)
-
-	if(legenda == TRUE) {
-		p <- p + theme(legend.position = legend.position)
-	} else {
-		p <- p + theme(legend.position = 'none')
+		p <- p + scale_fill_stepsn(colors = paleta, na.value = kolor_na)
 	}
 
 	return(p)

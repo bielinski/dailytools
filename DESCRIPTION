@@ -31,6 +31,4 @@ Imports:
     sf,
     showtext,
     stringr,
-    terra,
-    tidyr,
-    tidyterra
+    tidyr
